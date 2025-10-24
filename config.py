@@ -34,4 +34,5 @@ class Settings:
 
     IP_ADAPTER = _get("IP_ADAPTER","SDXL/ip-adapter.bin")
     PYTORCH_MODEL = _get("PYTORCH_MODEL","SDXL/instantid/diffusion_pytorch_model.safetensors")
+
 settings = Settings()

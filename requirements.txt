@@ -1,0 +1,11 @@
+fastapi
+pydantic
+websocket-client
+pillow-heif
+boto3
+requests
+motor
+pymongo
+python-dotenv
+pillow
+certifi
