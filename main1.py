@@ -1,6 +1,7 @@
 # main1.py
-from fastapi import FastAPI, BackgroundTasks, Request
+from fastapi import FastAPI, BackgroundTasks, Request,HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
+from gender_normalization import normalize_people_dicts
 import io
 from datetime import datetime, timezone, timedelta
 from typing import Literal
@@ -8,10 +9,9 @@ from pydantic import BaseModel
 from metrics_post import inc_if_post, start_publisher_thread
 from config import settings
 from s3_client import get_s3_client
-from db import users_collection, users_collection_yippee
-from app1 import run_comfy_workflow_and_send_image, run_comfy_workflow_and_send_image_sf
+from db import users_collection, users_collection_yippee, users_collection_goldflake
+from app1 import run_comfy_workflow_and_send_image, run_comfy_workflow_and_send_image_sf, run_comfy_workflow_and_send_image_goldflake
 
-# --- Timezone setup (works even on Windows without tzdata) ---
 try:
     from zoneinfo import ZoneInfo
     IST = ZoneInfo("Asia/Kolkata")
@@ -44,7 +44,7 @@ async def _start_metrics():
 # --- Models ---
 class MarkUploadedPayload(BaseModel):
     room_id: str
-    campaign: Literal["darkfantasy", "sunfeast"]
+    campaign: Literal["darkfantasy", "sunfeast", "goldflake"]
 
 # --- Endpoints ---
 
@@ -134,6 +134,80 @@ async def webhook_sf(request: Request, tasks: BackgroundTasks):
         return JSONResponse(content={"error": "Invalid request"}, status_code=400)
 
 
+@app.post("/api/goldflake")
+async def webhook_goldflake(request: Request, tasks: BackgroundTasks):
+    try:
+        payload = await request.json()
+        print("📩 Received payload (GOLDFLAKE):", payload)
+
+        required = [
+            "room_id",
+            "archetype",
+            "person1_gender",
+            "person2_gender",
+            "person1_selfie",
+            "person2_selfie",
+        ]
+        if not all(k in payload for k in required):
+            return JSONResponse(
+                {"error": "Missing one or more required fields."},
+                status_code=400,
+            )
+
+        person1 = {"gender": payload["person1_gender"], "image_url": payload["person1_selfie"]}
+        person2 = {"gender": payload["person2_gender"], "image_url": payload["person2_selfie"]}
+
+        norm_p1, norm_p2, swapped, err = normalize_people_dicts(person1, person2)
+        if err:
+            return JSONResponse({"error": err}, status_code=400)
+
+        g1 = norm_p1["gender"]
+        g2 = norm_p2["gender"]
+        p1_selfie = norm_p1["image_url"]
+        p2_selfie = norm_p2["image_url"]
+
+        combined_gender_folder = f"{g1}_{g2}"
+        if combined_gender_folder not in {"male_male", "male_female", "female_female"}:
+            return JSONResponse(
+                {"error": f"Invalid gender combination: {combined_gender_folder}"},
+                status_code=400,
+            )
+
+        archetype = (payload["archetype"] or "chai").strip().lower()
+        now_utc, now_ist = now_utc_and_ist()
+
+        tasks.add_task(
+            run_comfy_workflow_and_send_image_goldflake,
+            sender=payload["room_id"],
+            gender=combined_gender_folder,
+            final_profile=archetype,         
+            person1_input_image=p1_selfie,
+            person2_input_image=p2_selfie,
+            archetype=archetype,               
+        )
+
+        doc = {
+            "room_id": payload["room_id"],
+            "campaign": "goldflake",
+            "instance": "df_encrypted",
+            "archetype": archetype,
+            "person1_gender": g1,
+            "person2_gender": g2,
+            "person1_selfie": p1_selfie,
+            "person2_selfie": p2_selfie,
+            "gender": combined_gender_folder,
+            "time_req_recieved": now_utc,
+            "time_req_recieved_ist": now_ist.isoformat(),
+        }
+        await users_collection_goldflake.insert_one(doc)
+
+        return {"status": "200 OK"}
+
+    except Exception as e:
+        print("❌ Error in /api/goldflake:", e)
+        return JSONResponse(content={"error": "Invalid request"}, status_code=400)
+
+    
 @app.post("/internal/mark-uploaded")
 async def internal_mark_uploaded(p: MarkUploadedPayload):
     coll = users_collection if p.campaign == "darkfantasy" else users_collection_yippee

@@ -9,3 +9,5 @@ pymongo
 python-dotenv
 pillow
 certifi
+httpx
+uvicorn[standard]

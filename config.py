@@ -14,11 +14,13 @@ class Settings:
     # MongoDB
     MONGO_URL_DF      = _get("MONGO_URL_DF", required=True)
     MONGO_URL_YIPPEE  = _get("MONGO_URL_YIPPEE", required=True)
+    MONGO_URI_GF      = _get("MONGO_URI_GF", required=True)
 
     # AWS / S3
     AWS_REGION        = _get("AWS_REGION", "ap-south-1")
     S3_BUCKET_DF      = _get("S3_BUCKET_DF", "diffrun-generated")
     S3_BUCKET_YIPPEE  = _get("S3_BUCKET_YIPPEE", "yippee-generated")
+    S3_GF_BUCKET      = _get("S3_GF_BUCKET", "goldflake-generations")
 
     # ComfyUI
     COMFY_SERVER      = _get("COMFY_SERVER", "127.0.0.1:8188")
